@@ -64,6 +64,36 @@ export function crop(raster: Raster, requested: Box): Raster {
   return copy;
 }
 
+export function downscale(raster: Raster, factor: number): Raster {
+  checkNumber(factor,'downscale factor',2,16);
+  const width=Math.ceil(raster.width/factor);
+  const height=Math.ceil(raster.height/factor);
+  const reduced=createRaster(width,height);
+  for (let outY=0; outY<height; outY+=1) {
+    for (let outX=0; outX<width; outX+=1) {
+      const fromX=outX*factor;
+      const fromY=outY*factor;
+      const cellW=Math.min(factor,raster.width-fromX);
+      const cellH=Math.min(factor,raster.height-fromY);
+      let red=0; let green=0; let blue=0;
+      for (let y=0; y<cellH; y+=1) {
+        for (let x=0; x<cellW; x+=1) {
+          const start=((fromY+y)*raster.width+(fromX+x))*3;
+          red+=raster.pixels[start];
+          green+=raster.pixels[start+1];
+          blue+=raster.pixels[start+2];
+        }
+      }
+      const cells=cellW*cellH;
+      const target=(outY*width+outX)*3;
+      reduced.pixels[target]=Math.round(red/cells);
+      reduced.pixels[target+1]=Math.round(green/cells);
+      reduced.pixels[target+2]=Math.round(blue/cells);
+    }
+  }
+  return reduced;
+}
+
 export function colourAt(raster: Raster,x: number,y: number): RGB {
   bounds(raster,{x,y,width:1,height:1});
   const offset=(y*raster.width+x)*3;

@@ -78,7 +78,7 @@ function variant(value:unknown):Variant {
 
 export function parseCatalogue(value:unknown):Catalogue {
   const input=object(value,'catalogue');
-  const variants=array(input.variants,'variants',1,48).map(variant);
+  const variants=array(input.variants,'variants',1,96).map(variant);
   once(variants.map(x=>x.id),'product');
   once(variants.map(x=>x.reference),'reference image');
   variants.sort((a,b)=>a.id.localeCompare(b.id));

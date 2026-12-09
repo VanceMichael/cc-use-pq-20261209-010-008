@@ -2,6 +2,7 @@ import { checkNumber, EvidenceError } from './media/bytes.js';
 import { archiveIndex, collect, MAX_ARCHIVE_BYTES, MAX_FORM_BYTES, openCollection } from './media/collection.js';
 import { drawFixture, writePpm } from './media/editor.js';
 import { decodeImage, encodeImage, MAX_IMAGE_BYTES, sectionLengths } from './media/image.js';
+import { encodeBrowse, makeBrowse, decodeBrowse, MAX_BROWSE_BYTES } from './media/browse.js';
 import { crop } from './media/raster.js';
 import { boundedFile, outputFile, readJson, textFile } from './desk/files.js';
 import { compareReports } from './review/changes.js';
@@ -9,17 +10,21 @@ import { arrangeShelf, releaseSummary, traceImage } from './review/shelves.js';
 import { displayCards, productCard, reviewCatalogue } from './review/decision.js';
 import { comparisonCard, issueList, nextActions } from './desk/diagnostic.js';
 import { issueRelease, patchPreview, sampleImage, verifyRelease, verifyReview, verifySameEvidence } from './desk/proof.js';
+import { screenBrowsing } from './review/triage.js';
+import { triageCard, verifyTriage } from './review/triage-proof.js';
 
 const commands=[
   'pack EDITABLE IMAGE','inspect IMAGE','layout IMAGE',
   'preview IMAGE PPM [X Y WIDTH HEIGHT]','sample IMAGE X Y [X Y ...]',
   'patch ORIGINAL CANDIDATE PPM X Y WIDTH HEIGHT',
+  'browse IMAGE OUT [FACTOR [X Y WIDTH HEIGHT [BROWSE-ID]]]','inspect-browse BROWSE',
   'archive CATALOGUE NOTICES EVIDENCE [IMAGE ...]','index EVIDENCE',
   'audit EVIDENCE REPORT','verify EVIDENCE REPORT','product EVIDENCE PRODUCT',
   'area EVIDENCE PRODUCT IMAGE AREA','actions EVIDENCE','issues EVIDENCE',
   'display EVIDENCE','trace EVIDENCE IMAGE','shelf EVIDENCE CHANNEL','summary EVIDENCE','compare OLD-EVIDENCE NEW-EVIDENCE',
   'equivalent OLD-EVIDENCE NEW-EVIDENCE','issue EVIDENCE RELEASE [PRODUCT ...]',
   'recheck EVIDENCE RELEASE',
+  'screen EVIDENCE TRIAGE','rescreen EVIDENCE TRIAGE','triage EVIDENCE PRODUCT',
 ];
 
 function print(value:unknown):void {
@@ -38,13 +43,22 @@ function box(args:string[]) {
     width:coordinate(args[2],'width',1),height:coordinate(args[3],'height',1)};
 }
 
+const idleRss=process.memoryUsage.rss();
+
 async function audit(path:string) {
   const collection=openCollection(await boundedFile(path,MAX_ARCHIVE_BYTES));
   return reviewCatalogue(collection.catalogue,collection.notices,collection.packets);
 }
 
+async function screenArchive(path:string) {
+  const archive=openCollection(await boundedFile(path,MAX_ARCHIVE_BYTES));
+  const report=screenBrowsing(archive.catalogue,archive.browsePackets,archive.packets);
+  const peak=process.memoryUsage.rss();
+  return {report,memory:{idle:idleRss,peak,increment:peak-idleRss}};
+}
+
 async function images(paths:string[]) {
-  checkNumber(paths.length,'image paths',0,96);
+  checkNumber(paths.length,'image paths',0,192);
   const files=[];
   let budget=MAX_ARCHIVE_BYTES;
   for (const path of paths) {
@@ -96,6 +110,22 @@ async function editing(command:string,args:string[]):Promise<boolean> {
     print({...source,path:args[2]});
     return true;
   }
+  if (command==='browse' && (args.length===2 || args.length===3 || args.length===7 || args.length===8)) {
+    const factor=args.length>=3 ? coordinate(args[2],'factor',2) : 4;
+    const region=args.length>=7 ? box(args.slice(3,7)) : undefined;
+    const browseId=args.length===8 ? args[7] : undefined;
+    const browse=makeBrowse(await boundedFile(args[0],MAX_IMAGE_BYTES),factor,region,browseId);
+    const data=encodeBrowse(browse);
+    await outputFile(args[1],data);
+    print({output:args[1],id:browse.id,source:browse.source,factor:browse.factor,
+      view:browse.view,width:browse.width,height:browse.height,bytes:data.length});
+    return true;
+  }
+  if (command==='inspect-browse' && args.length===1) {
+    const {raster,...item}=decodeBrowse(await boundedFile(args[0],MAX_BROWSE_BYTES));
+    print({...item,width:raster.width,height:raster.height});
+    return true;
+  }
   return false;
 }
 
@@ -104,7 +134,8 @@ async function managing(command:string,args:string[]):Promise<boolean> {
     const catalogue=await readJson(args[0],MAX_FORM_BYTES);
     const notices=await readJson(args[1],MAX_FORM_BYTES);
     const files=await images(args.slice(3));
-    reviewCatalogue(catalogue,notices,files);
+    const imageFiles=files.filter(bytes=>!bytes.subarray(0,4).equals(Buffer.from('SWBR')));
+    reviewCatalogue(catalogue,notices,imageFiles);
     const data=collect(catalogue,notices,files);
     await outputFile(args[2],data);
     print({output:args[2],bytes:data.length});
@@ -170,11 +201,35 @@ async function consulting(command:string,args:string[]):Promise<boolean> {
     return true;
   }
   if (command==='recheck' && args.length===2) {
-    const verified=verifyRelease(await audit(args[0]),await readJson(args[1],MAX_FORM_BYTES));
+    const archive=openCollection(await boundedFile(args[0],MAX_ARCHIVE_BYTES));
+    const verified=verifyRelease(reviewCatalogue(archive.catalogue,archive.notices,archive.packets),
+      await readJson(args[1],MAX_FORM_BYTES));
     print(verified);
     if (!verified.ok) {
       process.exitCode=2;
     }
+    return true;
+  }
+  if (command==='screen' && args.length===2) {
+    const {report,memory}=await screenArchive(args[0]);
+    await outputFile(args[1],textFile(report));
+    print({output:args[1],source:report.source,shortlist:report.shortlist,
+      held:report.products.filter(row=>row.result==='held').map(row=>row.id),
+      damaged:report.damaged,memory});    return true;
+  }
+  if (command==='rescreen' && args.length===2) {
+    const archive=openCollection(await boundedFile(args[0],MAX_ARCHIVE_BYTES));
+    const verified=verifyTriage(archive.catalogue,archive.browsePackets,archive.packets,
+      await readJson(args[1],MAX_FORM_BYTES));
+    print(verified);
+    if (!verified.ok) {
+      process.exitCode=2;
+    }
+    return true;
+  }
+  if (command==='triage' && args.length===2) {
+    const {report}=await screenArchive(args[0]);
+    print(triageCard(report,args[1]));
     return true;
   }
   return false;

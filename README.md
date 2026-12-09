@@ -7,9 +7,21 @@
 使用 Node.js 22.15 或较新 22.x，在安装锁定依赖后运行 `npm test`。执行 `npm run build && npm run acceptance` 可看两件合成商品的完整办理流程。命令通过 `npm start -- --help` 查看。
 
 - `pack EDITABLE IMAGE` 转换合成编辑图到二进制。`inspect` 查看身份，`layout` 回查头、元数据、图块和摘要。`preview` 可输出完整或指定区域的 PPM，`sample` 查询明确坐标，`patch` 输出两份同款同版图档的绝对色差图。
-- `archive CATALOGUE NOTICES EVIDENCE [IMAGE ...]` 核对身份并制作完整可重放的证据档。相同字节仅保存一份。损坏图档或归属冲突不会替换原来的档案。
+- `browse IMAGE OUT [FACTOR [X Y WIDTH HEIGHT [BROWSE-ID]]]` 由原寸图派生低分辨率浏览档（`SWBR`），记录来源图身份、缩小倍数与可查看范围 `view`/`coverage`；`inspect-browse` 回查浏览档。浏览档与原寸图分开校验摘要，损坏或夸大覆盖的资料不会被采信。
+- `archive CATALOGUE NOTICES EVIDENCE [IMAGE ...]` 核对身份并制作完整可重放的证据档。相同字节仅保存一份。损坏图档或归属冲突不会替换原来的档案。原寸图（`SWCH`）与浏览档（`SWBR`）分节存放：仅含原寸图时为 v1，含浏览档时升为 v2，正式核查只读原寸分节。
 - `audit EVIDENCE REPORT` 写出商品、图档和比对区域的结论。用 `verify` 核对报告与同一档案，差异退出码为 2。`compare` 可对照两次办理。`product`、`area`、`trace` 追查当前结果的独立依据。`issues`、`actions` 和 `summary` 分别列出问题、待办和总体状态。
 - `display` 仅列出已通过的商品。`shelf EVIDENCE CHANNEL` 按声明的渠道要求选择有效主图和细节图。`issue` 为已通过商品写出带摘要的发布清单，`recheck` 独立复算。这里的发布为本地文件，摘要用于发现变动，不是公钥认证。
+- `screen EVIDENCE TRIAGE` 仅依据浏览档给出可进入人工预览的候选清单（shortlist），并回报常驻内存相对空载的增量；`rescreen` 独立复算该清单，差异退出码为 2；`triage EVIDENCE PRODUCT` 追查单款的浏览结论、覆盖范围与保留意见。浏览结论与正式展示结论分开回查，通过浏览稿不会让商品进入 `display`、`shelf` 或 `issue`。
+
+## 浏览档与人工预览
+
+上架高峰先到的是缩小的浏览档，原寸图随后补齐。浏览档把每款图缩小（按倍数对图块取整通道平均），低分辨率足以判断整体配色偏移，但靠近缝边的局部变化会被平均掉，因此每份浏览档都明确写出它代表的原寸图 `source`、缩小倍数 `factor` 以及可查看的像素范围 `view`，并给出实际覆盖 `coverage`。
+
+- 只覆盖局部的浏览档会保留 `fullView:false` 与范围说明，仍可进入人工预览，但不会被当成整图结论。
+- 与本轮原寸图重新派生结果不一致的缩略图记为 `stale`，声明范围超出原图的记为 `overclaimed`，缺少原寸来源的记为 `unsourced`；这三类以及整体配色超差都会把该款挡在候选清单之外，且不能升格为正式结论。
+- 损坏的浏览档在归档时即被拒绝；混在筛查输入里的损坏片会列入 `damaged`，不产生有效结论。
+- 同一轮补原寸时，错版缩略图只作为浏览轨迹保留，原寸分节的完整核查（`audit` 起）继续可用且互不影响。
+- 在测试用 64 份商品图档上，`screen` 的常驻内存相对空载增量不超过 48 MiB；处理逐份进行，不同时展开全部像素。
 
 ## 输入契约
 

@@ -15,7 +15,7 @@ function readRule(value:unknown):Rule {
   if (typeof record.permitsRender!=='boolean' || typeof record.needsDetail!=='boolean') {
     throw new EvidenceError('input','display channel needs rendering and detail policies');
   }
-  const products=array(record.products,'selected products',0,48).map(x=>checkKey(x,'product'));
+  const products=array(record.products,'selected products',0,96).map(x=>checkKey(x,'product'));
   once(products,'channel product');
   return {
     outlet:checkKey(record.outlet,'channel id'),permitsRender:record.permitsRender,

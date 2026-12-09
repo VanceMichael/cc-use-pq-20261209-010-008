@@ -19,7 +19,7 @@ export interface ReleaseProof {
 }
 
 function releaseRows(report:Review, selected:string[]):ReleaseRow[] {
-  checkNumber(selected.length,'selected products',0,48);
+  checkNumber(selected.length,'selected products',0,96);
   const ids=(selected.length ? selected : report.ready).map(id=>checkKey(id,'product'));
   if (new Set(ids).size!==ids.length) {
     throw new EvidenceError('conflict','a product can occur only once in a release');
@@ -89,7 +89,7 @@ export function verifyRelease(report:Review, value:unknown) {
       !('seal' in value) || typeof value.seal!=='string') {
     throw new EvidenceError('input','release document lacks expected fields');
   }
-  checkNumber(value.entries.length,'release entries',0,48);
+  checkNumber(value.entries.length,'release entries',0,96);
   const requested=value.entries.map((row:unknown)=>{
     if (!row || typeof row!=='object' || !('product' in row)) {
       throw new EvidenceError('input','release entry lacks product');

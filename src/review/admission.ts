@@ -36,7 +36,7 @@ function checkAuthority(image:FrozenImage,product:ProductImages):void {
 }
 
 export function admitImages(catalogue:Catalogue,packets:Buffer[]):Inventory {
-  checkNumber(packets.length,'input file count',0,96);
+  checkNumber(packets.length,'input file count',0,192);
   const products:ProductImages[]=catalogue.variants.map(spec=>({spec,reference:null,candidates:[],diagnostics:[]}));
   const known=new Map(products.map(x=>[x.spec.id,x]));
   const identities=new Map<string,string>();
@@ -59,7 +59,7 @@ export function admitImages(catalogue:Catalogue,packets:Buffer[]):Inventory {
     checkAuthority(image,product);
     identities.set(image.id,image.fingerprint);
     decodedPixels+=image.raster.width*image.raster.height;
-    if (decodedPixels>96*256*128) {
+    if (decodedPixels>192*256*128) {
       throw new EvidenceError('capacity','combined image pixels exceed review budget');
     }
     if (image.purpose==='reference') {
